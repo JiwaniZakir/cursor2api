@@ -211,3 +211,17 @@ process.on('SIGINT', () => {
     stopConfigWatcher();
     process.exit(0);
 });
+
+// ★ 防止 tesseract.js Worker 内部 fetch 失败时崩溃进程
+//   tesseract.js 在 Worker 消息回调中通过 process.nextTick(() => { throw err })
+//   抛出错误，绕过了所有 try-catch，需在此处捕获以保持服务稳定 (#103)
+process.on('uncaughtException', (err) => {
+    const msg = err?.message || String(err);
+    if (msg.includes('fetch failed') || msg.includes('tesseract')) {
+        console.error('[Vision OCR] Uncaught worker error (process kept alive):', msg);
+        return;
+    }
+    // 非 OCR 相关的未捕获异常，仍按默认行为退出
+    console.error('[Fatal] Uncaught exception:', err);
+    process.exit(1);
+});
